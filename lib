@@ -20,6 +20,8 @@ local Library = {
 	Icons = {}, -- optional: Library.Icons["farm"] = "rbxassetid://123"
 	_conns = {},
 	_binds = {},
+	_hooks = {},
+	Animations = true,
 	BindingActive = false,
 }
 
@@ -35,6 +37,9 @@ local T = {
 	Text = Color3.fromRGB(232, 231, 236),
 	Muted = Color3.fromRGB(150, 148, 162),
 	Off = Color3.fromRGB(44, 42, 52),
+	OnAccent = Color3.fromRGB(255, 255, 255),
+	Warn = Color3.fromRGB(255, 184, 48),
+	Danger = Color3.fromRGB(255, 92, 92),
 }
 Library.Theme = T
 
@@ -46,7 +51,7 @@ local function Safe(fn, ...)
 end
 
 local function Tween(obj, props, t)
-	if t == 0 then
+	if t == 0 or Library.Animations == false then
 		for k, v in pairs(props) do obj[k] = v end
 		return
 	end
@@ -106,6 +111,36 @@ local function Connect(signal, fn)
 	return c
 end
 
+function Library:SetTheme(t)
+	for k, v in pairs(t) do T[k] = v end
+end
+
+-- Hooks re-apply accent-coloured properties when Library:SetAccent runs
+local function Hook(inst, fn)
+	local hooks = Library._hooks
+	if #hooks > 600 then
+		local alive = {}
+		for _, h in ipairs(hooks) do
+			if h.inst.Parent ~= nil then table.insert(alive, h) end
+		end
+		Library._hooks = alive
+		hooks = alive
+	end
+	table.insert(hooks, { inst = inst, fn = fn })
+end
+
+function Library:SetAccent(color)
+	T.Accent = color
+	local alive = {}
+	for _, h in ipairs(self._hooks) do
+		if h.inst.Parent ~= nil then
+			table.insert(alive, h)
+			Safe(h.fn)
+		end
+	end
+	self._hooks = alive
+end
+
 local function ResolveIcon(icon)
 	if icon == nil or icon == "" then return nil end
 	if type(icon) == "number" then return "rbxassetid://" .. icon end
@@ -131,7 +166,7 @@ local function Mount(gui)
 	end
 end
 
-local function MakeDraggable(handle, frame)
+local function MakeDraggable(handle, frame, scale)
 	local dragging, start, startPos
 	handle.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -141,7 +176,8 @@ local function MakeDraggable(handle, frame)
 	Connect(UIS.InputChanged, function(i)
 		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
 			local d = i.Position - start
-			frame.Position = UDim2.fromOffset(startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
+			local s = scale and scale.Scale or 1
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X / s, startPos.Y.Scale, startPos.Y.Offset + d.Y / s)
 		end
 	end)
 	Connect(UIS.InputEnded, function(i)
@@ -248,7 +284,6 @@ function Elements:AddToggle(id, cfg)
 
 	function Toggle:SetValue(v, silent)
 		v = not not v
-		if v == self.Value and silent ~= true and false then return end
 		self.Value = v
 		Visual()
 		if not silent then
@@ -269,6 +304,7 @@ function Elements:AddToggle(id, cfg)
 
 	hit.Activated:Connect(function() Toggle:SetValue(not Toggle.Value) end)
 	Visual(0)
+	Hook(switch, function() Visual(0) end)
 	Register(id, Toggle)
 	return Toggle
 end
@@ -352,6 +388,7 @@ function Elements:AddSlider(id, cfg)
 
 	Slider.Value = Round(math.clamp(Slider.Value, min, max), rounding)
 	Visual()
+	Hook(fill, function() fill.BackgroundColor3 = T.Accent end)
 	Register(id, Slider)
 	return Slider
 end
@@ -415,11 +452,14 @@ function Elements:AddParagraph(cfg)
 		contentLbl.Visible = t ~= ""
 	end
 	P.SetText = P.SetContent
+	P.ContentLabel = contentLbl
 	return P
 end
 
-function Elements:AddLabel(text)
-	return self:AddParagraph({ Content = text })
+function Elements:AddLabel(text, color)
+	local p = self:AddParagraph({ Content = text })
+	if color then p.ContentLabel.TextColor3 = color end
+	return p
 end
 
 --// KEYBIND (standalone)
@@ -541,7 +581,7 @@ function Elements:AddDropdown(id, cfg)
 
 	local function Open()
 		if blocker then return end
-		blocker = New("TextButton", { Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = win.Gui })
+		blocker = New("TextButton", { Name = "_Popup", Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = win.Gui })
 		blocker.Activated:Connect(Close)
 
 		local fp, fs = field.AbsolutePosition, field.AbsoluteSize
@@ -550,7 +590,7 @@ function Elements:AddDropdown(id, cfg)
 		if y + h > win.Gui.AbsoluteSize.Y - 8 then y = fp.Y - h - 4 end
 
 		popup = New("Frame", {
-			BackgroundColor3 = T.Card, Position = UDim2.fromOffset(fp.X, y), Size = UDim2.fromOffset(fs.X, h),
+			Name = "_Popup", BackgroundColor3 = T.Card, Position = UDim2.fromOffset(fp.X, y), Size = UDim2.fromOffset(fs.X, h),
 			ZIndex = 51, Parent = win.Gui,
 		}, { Corner(6), Stroke(T.Border, 1) })
 		local scroll = New("ScrollingFrame", {
@@ -610,11 +650,118 @@ function Elements:AddDropdown(id, cfg)
 	return D
 end
 
+--// CARD (title + description on the left, action buttons on the right)
+local function ApplyCardButton(b)
+	local S = {
+		primary = { bg = T.Accent, text = T.OnAccent, stroke = T.Accent, st = 1 },
+		ghost = { bg = T.Element, text = T.Text, stroke = T.Border, st = 0 },
+		active = { bg = T.Element, text = T.Accent, stroke = T.Accent, st = 0 },
+		warn = { bg = T.ElementHover, text = T.Warn, stroke = T.Warn, st = 0.4 },
+		success = { bg = T.ElementHover, text = T.Accent, stroke = T.Accent, st = 0.4 },
+		danger = { bg = T.ElementHover, text = T.Danger, stroke = T.Danger, st = 0.4 },
+	}
+	local s = S[b.Style] or S.ghost
+	local bg = s.bg
+	if b.Hover then bg = bg:Lerp(Color3.new(1, 1, 1), 0.08) end
+	Tween(b.Instance, { BackgroundColor3 = bg, TextColor3 = s.text }, 0.12)
+	Tween(b.Stroke, { Color = s.stroke, Transparency = s.st }, 0.12)
+	if b.Icon then
+		Tween(b.Icon, { ImageTransparency = b.Style == "active" and 0 or 0.55 }, 0.12)
+	end
+end
+
+function Elements:AddCard(cfg)
+	cfg = cfg or {}
+	local specs = cfg.Buttons or {}
+	local card = New("Frame", {
+		Size = UDim2.new(1, 0, 0, cfg.Height or 58), BackgroundColor3 = T.Card, Parent = self:_container(),
+	}, { Corner(10) })
+	local cardStroke = Stroke(T.Border, 1)
+	cardStroke.Parent = card
+
+	local total = 0
+	for i, s in ipairs(specs) do
+		s.Width = s.Width or (s.Icon and 36 or 76)
+		total += s.Width + (i > 1 and 8 or 0)
+	end
+	local reserve = total + 12 + 16 + 12
+
+	local titleLbl = Lbl(card, cfg.Title or "", {
+		Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -reserve, 0, 20),
+		Font = Enum.Font.GothamBold, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local descLbl = Lbl(card, cfg.Description or "", {
+		Position = UDim2.fromOffset(16, 32), Size = UDim2.new(1, -reserve, 0, 18),
+		Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = T.Muted, TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+
+	local Card = { Row = card, Buttons = {}, Type = "Card" }
+
+	if #specs > 0 then
+		local holder = New("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(total, 32),
+			Parent = card,
+		}, { New("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+		}) })
+		for i, s in ipairs(specs) do
+			local b = { Style = s.Style or "ghost", Hover = false }
+			b.Instance = New("TextButton", {
+				Size = UDim2.fromOffset(s.Width, 30), BackgroundColor3 = T.Element, Text = s.Text or "",
+				Font = Enum.Font.GothamBold, TextSize = 13, LayoutOrder = i, Parent = holder,
+			}, { Corner(8) })
+			b.Stroke = Stroke(T.Border, 1)
+			b.Stroke.Parent = b.Instance
+			local icon = ResolveIcon(s.Icon)
+			if icon then
+				local isz = s.IconSize or Vector2.new(20, 20)
+				b.Icon = New("ImageLabel", {
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(isz.X, isz.Y), Image = icon, ScaleType = Enum.ScaleType.Fit, Parent = b.Instance,
+				})
+			end
+			b.Instance.MouseEnter:Connect(function() b.Hover = true ApplyCardButton(b) end)
+			b.Instance.MouseLeave:Connect(function() b.Hover = false ApplyCardButton(b) end)
+			b.Instance.Activated:Connect(function() Safe(s.Callback, Card, i) end)
+			Hook(b.Instance, function() ApplyCardButton(b) end)
+			ApplyCardButton(b)
+			Card.Buttons[i] = b
+		end
+	end
+
+	function Card:SetButton(i, props)
+		local b = self.Buttons[i]
+		if not b then return end
+		if props.Text ~= nil then b.Instance.Text = props.Text end
+		if props.Style then b.Style = props.Style end
+		ApplyCardButton(b)
+	end
+	function Card:SetTitle(t) titleLbl.Text = t end
+	function Card:SetDescription(t) descLbl.Text = t end
+
+	card.MouseEnter:Connect(function()
+		Tween(card, { BackgroundColor3 = T.Element }, 0.12)
+		Tween(cardStroke, { Color = T.Border:Lerp(T.Accent, 0.45) }, 0.12)
+	end)
+	card.MouseLeave:Connect(function()
+		Tween(card, { BackgroundColor3 = T.Card }, 0.12)
+		Tween(cardStroke, { Color = T.Border }, 0.12)
+	end)
+	return Card
+end
+
 --// Tab / Section method tables
 local TabMethods = setmetatable({}, { __index = Elements })
 local SectionMethods = setmetatable({}, { __index = Elements })
 
 function SectionMethods:_container() return self.Card end
+
+function SectionMethods:Clear()
+	for _, c in ipairs(self.Card:GetChildren()) do
+		if c:IsA("GuiObject") then c:Destroy() end
+	end
+end
 
 function TabMethods:_container()
 	if not self._default then
@@ -651,10 +798,11 @@ function TabMethods:AddSection(cfg)
 		})
 	end
 
+	local plain = cfg.Plain == true
 	section.Card = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.Card,
-		LayoutOrder = 2, Parent = container,
-	}, { Corner(6), Stroke(T.Border, 1), Pad(12, 10, 12, 10), List(1) })
+		BackgroundTransparency = plain and 1 or 0, LayoutOrder = 2, Parent = container,
+	}, plain and { List(8) } or { Corner(6), Stroke(T.Border, 1), Pad(12, 10, 12, 10), List(1) })
 	section.Container = container
 	return section
 end
@@ -690,7 +838,7 @@ function Library:Notify(cfg)
 			TextYAlignment = Enum.TextYAlignment.Top, LayoutOrder = order,
 		}, props))
 	end
-	Add(cfg.Title or "Notification", 1, { Font = Enum.Font.GothamBold })
+	Add(cfg.Title or "Notification", 1, { Font = Enum.Font.GothamBold, TextColor3 = cfg.Kind == "error" and T.Danger or T.Text })
 	if cfg.Content then Add(cfg.Content, 2, { TextSize = 13, TextColor3 = T.Text }) end
 	if cfg.SubContent then Add(cfg.SubContent, 3, { TextSize = 12, TextColor3 = T.Muted }) end
 
@@ -713,11 +861,10 @@ function Library:CreateWindow(cfg)
 	cfg = cfg or {}
 	EnsureInput()
 
-	local Window = { Tabs = {}, Categories = {}, Library = Library }
-	local vp = workspace.CurrentCamera.ViewportSize
+	local Window = { Tabs = {}, Categories = {}, Library = Library, SearchFilter = cfg.SearchFilter, UserScale = 1, Outline = true }
 	local size = cfg.Size or UDim2.fromOffset(880, 620)
-	local w = math.min(size.X.Offset, vp.X - 20)
-	local h = math.min(size.Y.Offset, vp.Y - 20)
+	local w, h = size.X.Offset, size.Y.Offset
+	local SIDE = cfg.SidebarWidth or 176
 
 	local Gui = New("ScreenGui", {
 		Name = cfg.Name or "UILibrary", ResetOnSpawn = false, IgnoreGuiInset = true,
@@ -727,27 +874,61 @@ function Library:CreateWindow(cfg)
 	Window.Gui = Gui
 
 	local Main = New("Frame", {
-		Size = UDim2.fromOffset(w, h),
-		Position = UDim2.fromOffset(vp.X / 2 - w / 2, vp.Y / 2 - h / 2),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, h),
 		BackgroundColor3 = T.Background, ClipsDescendants = true, Parent = Gui,
-	}, { Corner(8), Stroke(T.Border, 1) })
-	Window.Main = Main
+	}, { Corner(cfg.CornerRadius or 12) })
+	local MainStroke = Stroke(T.Border, 1)
+	MainStroke.Parent = Main
+	local Scale = New("UIScale", { Parent = Main })
+	Window.Main, Window.UIScale = Main, Scale
+
+	local function ApplyScale()
+		local cam = workspace.CurrentCamera
+		local fit = 1
+		if cam then
+			local vs = cam.ViewportSize
+			fit = math.min(1, (vs.X - 24) / Main.Size.X.Offset, (vs.Y - 24) / Main.Size.Y.Offset)
+		end
+		Scale.Scale = math.max(0.4, Window.UserScale * fit)
+	end
+	function Window:SetScale(s)
+		self.UserScale = s
+		ApplyScale()
+	end
+	pcall(function() Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), ApplyScale) end)
+	ApplyScale()
+
+	local function ApplyOutline()
+		if Window.Outline == false then
+			MainStroke.Transparency = 1
+		else
+			MainStroke.Transparency = 0
+			MainStroke.Color = cfg.AccentOutline and T.Border:Lerp(T.Accent, 0.35) or T.Border
+		end
+	end
+	Hook(Main, ApplyOutline)
+	ApplyOutline()
 
 	--// Sidebar
-	local SIDE = 176
 	local Sidebar = New("Frame", { Size = UDim2.new(0, SIDE, 1, 0), BackgroundColor3 = T.Sidebar, Parent = Main })
 	New("Frame", { Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = T.Border, Parent = Sidebar })
 
 	local logo = ResolveIcon(cfg.Logo)
+	local lh = cfg.LogoHeight or 32
+	local lw = lh * (cfg.LogoAspect or 1)
 	local logoArea = New("Frame", { Size = UDim2.new(1, 0, 0, 62), Parent = Sidebar })
 	if logo then
-		New("ImageLabel", { Position = UDim2.fromOffset(16, 15), Size = UDim2.fromOffset(32, 32), Image = logo, Parent = logoArea })
+		New("ImageLabel", {
+			Position = UDim2.fromOffset(16, 31 - lh / 2), Size = UDim2.fromOffset(lw, lh), Image = logo,
+			ScaleType = Enum.ScaleType.Fit, Parent = logoArea,
+		})
 	end
+	local titleX = logo and (16 + lw + 10) or 16
 	Lbl(logoArea, cfg.Title or "window", {
-		Position = UDim2.fromOffset(logo and 58 or 16, 0), Size = UDim2.new(1, -(logo and 66 or 24), 1, 0),
+		Position = UDim2.fromOffset(titleX, 0), Size = UDim2.new(1, -(titleX + 8), 1, 0),
 		Font = Enum.Font.GothamBold, TextSize = 16, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	MakeDraggable(logoArea, Main)
+	MakeDraggable(logoArea, Main, Scale)
 
 	local TabHolder = New("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, 64), Size = UDim2.new(1, 0, 1, -64 - 60),
@@ -773,10 +954,38 @@ function Library:CreateWindow(cfg)
 	})
 
 	--// Content
+	local topH = cfg.WindowButtons and 30 or 12
 	local Content = New("Frame", { Position = UDim2.fromOffset(SIDE, 0), Size = UDim2.new(1, -SIDE, 1, 0), Parent = Main })
-	local topStrip = New("Frame", { Size = UDim2.new(1, 0, 0, 12), ZIndex = 5, Parent = Content })
-	MakeDraggable(topStrip, Main)
-	local Pages = New("Frame", { Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 1, -12), Parent = Content })
+	local topStrip = New("Frame", { Size = UDim2.new(1, 0, 0, topH), ZIndex = 5, Parent = Content })
+	MakeDraggable(topStrip, Main, Scale)
+	local Pages = New("Frame", { Position = UDim2.fromOffset(0, topH), Size = UDim2.new(1, 0, 1, -topH), Parent = Content })
+
+	--// Window buttons (minimize / close), drawn from frames
+	if cfg.WindowButtons then
+		local function WBtn(x, draw, cb)
+			local b = New("TextButton", {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, x, 0, 4), Size = UDim2.fromOffset(26, 22),
+				BackgroundColor3 = T.Element, BackgroundTransparency = 1, ZIndex = 6, Parent = Content,
+			}, { Corner(6) })
+			draw(b)
+			b.MouseEnter:Connect(function() Tween(b, { BackgroundTransparency = 0 }, 0.1) end)
+			b.MouseLeave:Connect(function() Tween(b, { BackgroundTransparency = 1 }, 0.1) end)
+			b.Activated:Connect(cb)
+		end
+		local function Bar(parent, len, rot)
+			New("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(len, 2),
+				Rotation = rot, BackgroundColor3 = T.Muted, ZIndex = 7, Parent = parent,
+			}, { Corner(1) })
+		end
+		WBtn(-10, function(b) Bar(b, 12, 45) Bar(b, 12, -45) end, function()
+			if cfg.OnClose then Safe(cfg.OnClose) else Window:Destroy() end
+		end)
+		WBtn(-40, function(b) Bar(b, 10, 0) end, function()
+			Window:Toggle()
+			Safe(cfg.OnMinimize)
+		end)
+	end
 
 	--// Resize grip
 	local grip = New("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromOffset(18, 18), ZIndex = 20, Parent = Main })
@@ -787,16 +996,25 @@ function Library:CreateWindow(cfg)
 		})
 	end
 	do
-		local resizing, startM, startS
+		local resizing, startM, startS, startP
 		grip.InputBegan:Connect(function(i)
 			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-				resizing, startM, startS = true, i.Position, Main.AbsoluteSize
+				resizing, startM = true, i.Position
+				startS = Vector2.new(Main.Size.X.Offset, Main.Size.Y.Offset)
+				startP = Main.Position
 			end
 		end)
 		Connect(UIS.InputChanged, function(i)
 			if resizing and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-				local d = i.Position - startM
-				Main.Size = UDim2.fromOffset(math.max(560, startS.X + d.X), math.max(380, startS.Y + d.Y))
+				local d = (i.Position - startM) / Scale.Scale
+				local nw = math.max(cfg.MinWidth or 560, startS.X + d.X)
+				local nh = math.max(cfg.MinHeight or 380, startS.Y + d.Y)
+				Main.Size = UDim2.fromOffset(nw, nh)
+				-- keep the top-left corner fixed (window is centre-anchored)
+				Main.Position = UDim2.new(
+					startP.X.Scale, startP.X.Offset + (nw - startS.X) / 2,
+					startP.Y.Scale, startP.Y.Offset + (nh - startS.Y) / 2
+				)
 			end
 		end)
 		Connect(UIS.InputEnded, function(i)
@@ -813,7 +1031,15 @@ function Library:CreateWindow(cfg)
 	local function Filter(q)
 		q = q:lower()
 		for _, t in ipairs(Window.Tabs) do
-			t.Button.Visible = q == "" or t.Title:lower():find(q, 1, true) ~= nil
+			local ok
+			if q == "" then
+				ok = true
+			elseif Window.SearchFilter then
+				ok = Window.SearchFilter(t, q) and true or false
+			else
+				ok = t.Title:lower():find(q, 1, true) ~= nil
+			end
+			t.Button.Visible = ok
 		end
 		for _, c in ipairs(Window.Categories) do
 			local any = false
@@ -824,6 +1050,16 @@ function Library:CreateWindow(cfg)
 		end
 	end
 	searchBox:GetPropertyChangedSignal("Text"):Connect(function() Filter(searchBox.Text) end)
+	searchBox.FocusLost:Connect(function(enter)
+		if enter and searchBox.Text ~= "" then
+			for _, t in ipairs(Window.Tabs) do
+				if t.Button.Visible then
+					Window:SelectTab(t)
+					break
+				end
+			end
+		end
+	end)
 
 	function Window:AddCategory(name)
 		order += 1
@@ -849,7 +1085,7 @@ function Library:CreateWindow(cfg)
 		order += 1
 
 		local tab = setmetatable({
-			Title = tcfg.Title or "tab", Window = Window, Library = Library, _count = 0,
+			Title = tcfg.Title or "tab", Window = Window, Library = Library, _count = 0, Data = tcfg.Data,
 		}, { __index = TabMethods })
 
 		local btn = New("TextButton", {
@@ -863,16 +1099,34 @@ function Library:CreateWindow(cfg)
 		local icon = ResolveIcon(tcfg.Icon)
 		local iconImg
 		if icon then
+			local isz = tcfg.IconSize or Vector2.new(18, 18)
 			iconImg = New("ImageLabel", {
-				Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(18, 18), Image = icon,
-				ImageColor3 = T.Muted, Parent = btn,
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(isz.X, isz.Y),
+				Image = icon, ScaleType = Enum.ScaleType.Fit, ImageColor3 = tcfg.IconColor or T.Muted, Parent = btn,
 			})
 		end
+		local textX = icon and 40 or 12
 		local title = Lbl(btn, tab.Title, {
-			Position = UDim2.fromOffset(icon and 40 or 12, 0), Size = UDim2.new(1, -(icon and 46 or 18), 1, 0),
+			Position = UDim2.fromOffset(textX, 0), Size = UDim2.new(1, -(textX + 8), 1, 0),
 			TextColor3 = T.Muted, TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		tab.Button = btn
+
+		local badge = New("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(0, 18),
+			AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = T.Element, BackgroundTransparency = 0,
+			TextSize = 11, TextColor3 = T.Muted, Visible = false, Parent = btn,
+		}, { Corner(9), Pad(7, 0, 7, 0), New("UISizeConstraint", { MinSize = Vector2.new(22, 18) }) })
+		tab.SetBadge = function(_, text)
+			if text == nil or text == "" then
+				badge.Visible = false
+				title.Size = UDim2.new(1, -(textX + 8), 1, 0)
+			else
+				badge.Text = tostring(text)
+				badge.Visible = true
+				title.Size = UDim2.new(1, -(textX + 44), 1, 0)
+			end
+		end
 
 		-- page
 		local page = New("ScrollingFrame", {
@@ -880,12 +1134,19 @@ function Library:CreateWindow(cfg)
 			ScrollBarThickness = 3, ScrollBarImageColor3 = T.Border, Visible = false, Parent = Pages,
 		}, { Pad(14, 4, 14, 16) })
 		local columns = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = page })
-		tab._left = New("Frame", {
-			Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
-		}, { List(12) })
-		tab._right = New("Frame", {
-			Position = UDim2.new(0.5, 7, 0, 0), Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
-		}, { List(12) })
+		if tcfg.Columns == 1 then
+			tab._left = New("Frame", {
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
+			}, { List(12) })
+			tab._right = tab._left
+		else
+			tab._left = New("Frame", {
+				Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
+			}, { List(12) })
+			tab._right = New("Frame", {
+				Position = UDim2.new(0.5, 7, 0, 0), Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
+			}, { List(12) })
+		end
 		tab.Page = page
 
 		local active = false
@@ -895,7 +1156,7 @@ function Library:CreateWindow(cfg)
 			Tween(btn, { BackgroundTransparency = state and 0 or 1 })
 			Tween(stroke, { Transparency = state and 0 or 1 })
 			Tween(title, { TextColor3 = state and T.Text or T.Muted })
-			if iconImg then Tween(iconImg, { ImageColor3 = state and T.Text or T.Muted }) end
+			if iconImg and not tcfg.IconColor then Tween(iconImg, { ImageColor3 = state and T.Text or T.Muted }) end
 		end
 
 		btn.MouseEnter:Connect(function()
@@ -904,7 +1165,10 @@ function Library:CreateWindow(cfg)
 		btn.MouseLeave:Connect(function()
 			if not active then Tween(title, { TextColor3 = T.Muted }, 0.1) end
 		end)
-		btn.Activated:Connect(function() Window:SelectTab(tab) end)
+		btn.Activated:Connect(function()
+			Window:SelectTab(tab)
+			Safe(tcfg.OnSelect, tab)
+		end)
 
 		table.insert(self.Tabs, tab)
 		if currentCategory then
@@ -915,8 +1179,27 @@ function Library:CreateWindow(cfg)
 		return tab
 	end
 
-	function Window:Toggle()
-		Main.Visible = not Main.Visible
+	function Window:SetOpacity(v)
+		v = math.clamp(v, 0, 1)
+		Main.BackgroundTransparency = 1 - v
+		Sidebar.BackgroundTransparency = 1 - v
+	end
+	function Window:SetOutline(on)
+		self.Outline = on
+		ApplyOutline()
+	end
+	function Window:ResetPosition()
+		Main.Position = UDim2.fromScale(0.5, 0.5)
+	end
+
+	function Window:Toggle(state)
+		if state == nil then state = not Main.Visible end
+		Main.Visible = state
+		if not state then
+			for _, c in ipairs(Gui:GetChildren()) do
+				if c.Name == "_Popup" then c:Destroy() end
+			end
+		end
 	end
 
 	function Window:Destroy()
@@ -924,8 +1207,10 @@ function Library:CreateWindow(cfg)
 	end
 
 	-- minimize key
-	local minKey = cfg.MinimizeKey or Enum.KeyCode.RightShift
-	table.insert(Library._binds, { Key = minKey, Fire = function() Window:Toggle() end })
+	local minBind = { Key = cfg.MinimizeKey or Enum.KeyCode.RightShift, Fire = function() Window:Toggle() end }
+	table.insert(Library._binds, minBind)
+	function Window:SetMinimizeKey(k) minBind.Key = k end
+	function Window:GetMinimizeKey() return minBind.Key end
 
 	Library.Window = Window
 	return Window
@@ -937,6 +1222,7 @@ function Library:Destroy()
 	self._conns = {}
 	self._binds = {}
 	self._inputConn = nil
+	self._hooks = {}
 	if self.Window and self.Window.Gui then self.Window.Gui:Destroy() end
 	if self._notifyGui then self._notifyGui:Destroy() self._notifyGui = nil self._notifyHolder = nil end
 end
