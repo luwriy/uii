@@ -208,7 +208,7 @@ local function MakeChip(parent, initial, onChange, props)
 		Size = UDim2.new(0, 0, 0, 20),
 		Text = KeyName(initial), TextColor3 = T.Muted, TextSize = 12,
 		Parent = parent,
-	}, props or {}), { Corner(4), Stroke(T.Border, 1), Pad(8, 0, 8, 0), New("UISizeConstraint", { MinSize = Vector2.new(28, 20) }) })
+	}, props or {}), { Corner(6), Stroke(T.Border, 1), Pad(8, 0, 8, 0), New("UISizeConstraint", { MinSize = Vector2.new(28, 20) }) })
 	chip.Button = btn
 
 	function chip:Set(key, silent)
@@ -325,7 +325,7 @@ function Elements:AddSlider(id, cfg)
 	local chip = New("TextBox", {
 		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(56, 22),
 		BackgroundColor3 = T.Element, TextSize = 12, TextColor3 = T.Muted, ClearTextOnFocus = true, Parent = row,
-	}, { Corner(4), Stroke(T.Border, 1) })
+	}, { Corner(6), Stroke(T.Border, 1) })
 
 	local holder = New("Frame", { Position = UDim2.fromOffset(0, 27 + off), Size = UDim2.new(1, 0, 0, 18), Parent = row })
 	local track = New("Frame", {
@@ -400,7 +400,7 @@ function Elements:AddButton(cfg)
 	local btn = New("TextButton", {
 		Size = UDim2.new(1, 0, 0, hasDesc and 46 or 32), BackgroundColor3 = T.Element,
 		Parent = self:_container(),
-	}, { Corner(6), Stroke(T.Border, 1) })
+	}, { Corner(8), Stroke(T.Border, 1) })
 
 	Lbl(btn, cfg.Title or "button", {
 		Position = UDim2.fromOffset(0, hasDesc and 6 or 0), Size = UDim2.new(1, 0, 0, hasDesc and 18 or 32),
@@ -501,7 +501,7 @@ function Elements:AddDropdown(id, cfg)
 	local field = New("TextButton", {
 		Position = UDim2.fromOffset(0, 24 + off), Size = UDim2.new(1, 0, 0, 28),
 		BackgroundColor3 = T.Element, Parent = row,
-	}, { Corner(5), Stroke(T.Border, 1) })
+	}, { Corner(8), Stroke(T.Border, 1) })
 	local valueLbl = Lbl(field, "", {
 		Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -36, 1, 0),
 		TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -592,7 +592,7 @@ function Elements:AddDropdown(id, cfg)
 		popup = New("Frame", {
 			Name = "_Popup", BackgroundColor3 = T.Card, Position = UDim2.fromOffset(fp.X, y), Size = UDim2.fromOffset(fs.X, h),
 			ZIndex = 51, Parent = win.Gui,
-		}, { Corner(6), Stroke(T.Border, 1) })
+		}, { Corner(8), Stroke(T.Border, 1) })
 		local scroll = New("ScrollingFrame", {
 			Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			ScrollBarThickness = 2, ScrollBarImageColor3 = T.Border, Parent = popup,
@@ -606,7 +606,7 @@ function Elements:AddDropdown(id, cfg)
 			local item = New("TextButton", {
 				Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = T.Element,
 				BackgroundTransparency = Selected() and 0 or 1, LayoutOrder = i, Parent = scroll,
-			}, { Corner(4) })
+			}, { Corner(6) })
 			local txt = Lbl(item, tostring(val), {
 				Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -28, 1, 0), TextSize = 13,
 				TextColor3 = Selected() and T.Text or T.Muted, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -651,22 +651,25 @@ function Elements:AddDropdown(id, cfg)
 end
 
 --// CARD (title + description on the left, action buttons on the right)
-local function ApplyCardButton(b)
+local function CardStyle(style)
 	local S = {
-		primary = { bg = T.Accent, text = T.OnAccent, stroke = T.Accent, st = 1 },
-		ghost = { bg = T.Element, text = T.Text, stroke = T.Border, st = 0 },
-		active = { bg = T.Element, text = T.Accent, stroke = T.Accent, st = 0 },
-		warn = { bg = T.ElementHover, text = T.Warn, stroke = T.Warn, st = 0.4 },
-		success = { bg = T.ElementHover, text = T.Accent, stroke = T.Accent, st = 0.4 },
-		danger = { bg = T.ElementHover, text = T.Danger, stroke = T.Danger, st = 0.4 },
+		solid = { bg = T.Accent, text = T.OnAccent, stroke = T.Accent, st = 1, hover = T.Accent:Lerp(Color3.new(1, 1, 1), 0.14) },
+		soft = { bg = T.Element:Lerp(T.Accent, 0.16), text = T.Accent, stroke = T.Accent, st = 0.6, hover = T.Element:Lerp(T.Accent, 0.32) },
+		ghost = { bg = T.Element, text = T.Text, stroke = T.Border, st = 0, hover = T.ElementHover },
+		warn = { bg = T.ElementHover, text = T.Warn, stroke = T.Warn, st = 0.5, hover = T.ElementHover },
+		success = { bg = T.Element:Lerp(T.Accent, 0.08), text = T.Accent, stroke = T.Accent, st = 0.5, hover = T.Element:Lerp(T.Accent, 0.08) },
+		danger = { bg = T.ElementHover, text = T.Danger, stroke = T.Danger, st = 0.5, hover = T.ElementHover },
 	}
-	local s = S[b.Style] or S.ghost
-	local bg = s.bg
-	if b.Hover then bg = bg:Lerp(Color3.new(1, 1, 1), 0.08) end
-	Tween(b.Instance, { BackgroundColor3 = bg, TextColor3 = s.text }, 0.12)
+	S.primary, S.active = S.soft, S.soft
+	return S[style] or S.ghost
+end
+
+local function ApplyCardButton(b)
+	local s = CardStyle(b.Style)
+	Tween(b.Instance, { BackgroundColor3 = b.Hover and s.hover or s.bg, TextColor3 = s.text }, 0.12)
 	Tween(b.Stroke, { Color = s.stroke, Transparency = s.st }, 0.12)
 	if b.Icon then
-		Tween(b.Icon, { ImageTransparency = b.Style == "active" and 0 or 0.55 }, 0.12)
+		Tween(b.Icon, { ImageTransparency = b.Style == "active" and 0 or 0.4 }, 0.12)
 	end
 end
 
@@ -751,6 +754,46 @@ function Elements:AddCard(cfg)
 	return Card
 end
 
+--// STATS (row of big-number tiles)
+function Elements:AddStats(items)
+	local n = math.max(#items, 1)
+	local row = New("Frame", { Size = UDim2.new(1, 0, 0, 76), Parent = self:_container() }, {
+		New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	local S = { Values = {} }
+	for i, it in ipairs(items) do
+		local tile = New("Frame", {
+			Size = UDim2.new(1 / n, -math.ceil(10 * (n - 1) / n), 1, 0), BackgroundColor3 = T.Card, LayoutOrder = i, Parent = row,
+		}, { Corner(10), Stroke(T.Border, 1) })
+		local v = Lbl(tile, tostring(it.Value or ""), {
+			Position = UDim2.fromOffset(16, 11), Size = UDim2.new(1, -32, 0, 30),
+			Font = Enum.Font.GothamBold, TextSize = 26, TextColor3 = T.Accent,
+		})
+		Lbl(tile, it.Label or "", {
+			Position = UDim2.fromOffset(16, 46), Size = UDim2.new(1, -32, 0, 18),
+			Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = T.Muted,
+		})
+		Hook(v, function() v.TextColor3 = T.Accent end)
+		S.Values[i] = v
+	end
+	function S:SetValue(i, val)
+		if self.Values[i] then self.Values[i].Text = tostring(val) end
+	end
+	return S
+end
+
+--// EMPTY STATE
+function Elements:AddEmpty(text)
+	local f = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 72), BackgroundColor3 = T.Card, BackgroundTransparency = 0.35, Parent = self:_container(),
+	}, { Corner(10), Stroke(T.Border, 1) })
+	local lbl = Lbl(f, text or "", {
+		Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -48, 1, 0), TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.Muted,
+	})
+	return { SetText = function(_, t) lbl.Text = t end }
+end
+
 --// Tab / Section method tables
 local TabMethods = setmetatable({}, { __index = Elements })
 local SectionMethods = setmetatable({}, { __index = Elements })
@@ -761,6 +804,20 @@ function SectionMethods:Clear()
 	for _, c in ipairs(self.Card:GetChildren()) do
 		if c:IsA("GuiObject") then c:Destroy() end
 	end
+end
+
+function TabMethods:SetHeader(title, subtitle)
+	if not self._header then
+		local f = New("Frame", { Size = UDim2.new(1, 0, 0, 52), LayoutOrder = 1, Parent = self._body })
+		self._headerTitle = Lbl(f, "", { Size = UDim2.new(1, 0, 0, 28), Font = Enum.Font.GothamBold, TextSize = 22 })
+		self._headerSub = Lbl(f, "", {
+			Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 18),
+			Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.Muted,
+		})
+		self._header = f
+	end
+	self._headerTitle.Text = title or ""
+	self._headerSub.Text = subtitle or ""
 end
 
 function TabMethods:_container()
@@ -781,10 +838,11 @@ function TabMethods:AddSection(cfg)
 	local section = setmetatable({ Window = self.Window, Library = Library, Tab = self }, { __index = SectionMethods })
 	local container = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = self._count, Parent = column,
-	}, { List(8) })
+	}, { List(10) })
 
 	if cfg.Title and cfg.Title ~= "" then
-		local header = New("Frame", { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 1, Parent = container })
+		local caps = self.Window.CapsHeaders
+		local header = New("Frame", { Size = UDim2.new(1, 0, 0, caps and 18 or 24), LayoutOrder = 1, Parent = container })
 		local icon = ResolveIcon(cfg.Icon)
 		if icon then
 			New("ImageLabel", {
@@ -792,9 +850,10 @@ function TabMethods:AddSection(cfg)
 				ImageColor3 = T.Muted, Parent = header,
 			})
 		end
-		Lbl(header, cfg.Title, {
+		Lbl(header, caps and cfg.Title:upper() or cfg.Title, {
 			Position = UDim2.fromOffset(icon and 32 or 2, 0), Size = UDim2.new(1, -34, 1, 0),
-			Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = Color3.fromRGB(190, 188, 200),
+			Font = caps and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize = caps and 11 or 14,
+			TextColor3 = caps and T.Muted or Color3.fromRGB(190, 188, 200),
 		})
 	end
 
@@ -802,7 +861,7 @@ function TabMethods:AddSection(cfg)
 	section.Card = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.Card,
 		BackgroundTransparency = plain and 1 or 0, LayoutOrder = 2, Parent = container,
-	}, plain and { List(8) } or { Corner(6), Stroke(T.Border, 1), Pad(12, 10, 12, 10), List(1) })
+	}, plain and { List(10) } or { Corner(10), Stroke(T.Border, 1), Pad(14, 12, 14, 12), List(2) })
 	section.Container = container
 	return section
 end
@@ -830,7 +889,7 @@ function Library:Notify(cfg)
 	local n = New("CanvasGroup", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.Card,
 		GroupTransparency = 1, Parent = self._notifyHolder,
-	}, { Corner(8), Stroke(T.Border, 1), Pad(12, 10, 12, 10), List(3) })
+	}, { Corner(10), Stroke(T.Border, 1), Pad(12, 10, 12, 10), List(3) })
 
 	local function Add(text, order, props)
 		return Lbl(n, text, Merge({
@@ -861,7 +920,7 @@ function Library:CreateWindow(cfg)
 	cfg = cfg or {}
 	EnsureInput()
 
-	local Window = { Tabs = {}, Categories = {}, Library = Library, SearchFilter = cfg.SearchFilter, UserScale = 1, Outline = true }
+	local Window = { Tabs = {}, Categories = {}, Library = Library, SearchFilter = cfg.SearchFilter, UserScale = 1, Outline = true, CapsHeaders = cfg.CapsHeaders }
 	local size = cfg.Size or UDim2.fromOffset(880, 620)
 	local w, h = size.X.Offset, size.Y.Offset
 	local SIDE = cfg.SidebarWidth or 176
@@ -876,7 +935,7 @@ function Library:CreateWindow(cfg)
 	local Main = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, h),
 		BackgroundColor3 = T.Background, ClipsDescendants = true, Parent = Gui,
-	}, { Corner(cfg.CornerRadius or 12) })
+	}, { Corner(cfg.CornerRadius or 14) })
 	local MainStroke = Stroke(T.Border, 1)
 	MainStroke.Parent = Main
 	local Scale = New("UIScale", { Parent = Main })
@@ -939,7 +998,7 @@ function Library:CreateWindow(cfg)
 	local search = New("Frame", {
 		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.new(1, -24, 0, 36),
 		BackgroundColor3 = T.Card, Parent = Sidebar,
-	}, { Corner(6), Stroke(T.Border, 1) })
+	}, { Corner(8), Stroke(T.Border, 1) })
 	New("Frame", {
 		Position = UDim2.fromOffset(12, 11), Size = UDim2.fromOffset(11, 11), Parent = search,
 	}, { Corner(6), Stroke(T.Muted, 1.5) })
@@ -1063,10 +1122,13 @@ function Library:CreateWindow(cfg)
 
 	function Window:AddCategory(name)
 		order += 1
-		local label = Lbl(TabHolder, name, {
-			Size = UDim2.new(1, 0, 0, 26), TextSize = 11, Font = Enum.Font.Gotham, TextColor3 = T.Muted,
+		local caps = Window.CapsHeaders
+		local label = Lbl(TabHolder, caps and name:upper() or name, {
+			Size = UDim2.new(1, 0, 0, caps and 32 or 26), TextSize = caps and 10 or 11,
+			Font = caps and Enum.Font.GothamBold or Enum.Font.Gotham, TextColor3 = T.Muted:Lerp(T.Background, 0.3),
 			TextYAlignment = Enum.TextYAlignment.Bottom, LayoutOrder = order,
 		})
+		Pad(4, 0, 0, 4).Parent = label
 		currentCategory = { Label = label, Tabs = {} }
 		table.insert(self.Categories, currentCategory)
 		return currentCategory
@@ -1091,10 +1153,15 @@ function Library:CreateWindow(cfg)
 		local btn = New("TextButton", {
 			Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Card, BackgroundTransparency = 1,
 			LayoutOrder = order, Parent = TabHolder,
-		}, { Corner(6) })
+		}, { Corner(8) })
 		local stroke = Stroke(T.Border, 1)
 		stroke.Transparency = 1
 		stroke.Parent = btn
+		local bar = New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = UDim2.fromOffset(3, 16),
+			BackgroundColor3 = T.Accent, BackgroundTransparency = 1, Parent = btn,
+		}, { Corner(2) })
+		Hook(bar, function() bar.BackgroundColor3 = T.Accent end)
 
 		local icon = ResolveIcon(tcfg.Icon)
 		local iconImg
@@ -1105,7 +1172,7 @@ function Library:CreateWindow(cfg)
 				Image = icon, ScaleType = Enum.ScaleType.Fit, ImageColor3 = tcfg.IconColor or T.Muted, Parent = btn,
 			})
 		end
-		local textX = icon and 40 or 12
+		local textX = icon and 42 or 18
 		local title = Lbl(btn, tab.Title, {
 			Position = UDim2.fromOffset(textX, 0), Size = UDim2.new(1, -(textX + 8), 1, 0),
 			TextColor3 = T.Muted, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1128,25 +1195,31 @@ function Library:CreateWindow(cfg)
 			end
 		end
 
-		-- page
+		-- page (scrolling area -> body with real margins -> header + columns)
 		local page = New("ScrollingFrame", {
 			Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y, VerticalScrollBarInset = Enum.ScrollBarInset.None,
 			ScrollBarThickness = 3, ScrollBarImageColor3 = T.Border, Visible = false, Parent = Pages,
-		}, { Pad(14, 4, 14, 16) })
-		local columns = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = page })
+		})
+		local body = New("Frame", {
+			Position = UDim2.fromOffset(20, 8), Size = UDim2.new(1, -40, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = page,
+		}, { Pad(0, 0, 0, 24), New("UIListLayout", { Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }) })
+		tab._body = body
+		local columns = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = body })
 		if tcfg.Columns == 1 then
 			tab._left = New("Frame", {
 				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
-			}, { List(12) })
+			}, { List(20) })
 			tab._right = tab._left
 		else
 			tab._left = New("Frame", {
-				Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
-			}, { List(12) })
+				Size = UDim2.new(0.5, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
+			}, { List(20) })
 			tab._right = New("Frame", {
-				Position = UDim2.new(0.5, 7, 0, 0), Size = UDim2.new(0.5, -7, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
-			}, { List(12) })
+				Position = UDim2.new(0.5, 8, 0, 0), Size = UDim2.new(0.5, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = columns,
+			}, { List(20) })
 		end
+		if tcfg.Header then tab:SetHeader(tcfg.Header, tcfg.Subtitle) end
 		tab.Page = page
 
 		local active = false
@@ -1155,6 +1228,7 @@ function Library:CreateWindow(cfg)
 			page.Visible = state
 			Tween(btn, { BackgroundTransparency = state and 0 or 1 })
 			Tween(stroke, { Transparency = state and 0 or 1 })
+			Tween(bar, { BackgroundTransparency = state and 0 or 1 })
 			Tween(title, { TextColor3 = state and T.Text or T.Muted })
 			if iconImg and not tcfg.IconColor then Tween(iconImg, { ImageColor3 = state and T.Text or T.Muted }) end
 		end
